@@ -1,0 +1,4 @@
+option('app',
+       type : 'boolean',
+       value : true,
+       description : 'Build the app (cz-reminders), not only its task (cz-reminders-task, for cz-taskd)')

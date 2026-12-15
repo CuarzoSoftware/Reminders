@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Reminders
+GenericName=Reminders
+Comment=What you have to do: lists, dates, alerts and tags
+Exec=cz-reminders
+Icon=basket
+Categories=Office;ProjectManagement;
+StartupWMClass=org.cuarzo.Reminders
+Keywords=Reminders;To Do;Tasks;Lists;Alerts;
