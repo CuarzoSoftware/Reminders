@@ -21,11 +21,13 @@ model = static_library(
     'cz-reminders-model',
     sources : run_command('find', './src/Model', '-type', 'f', '-name', '*.cpp', check : false).stdout().strip().split('\n'),
     include_directories : ['./src'],
+    dependencies : [cz_core_dep],
     pic : true,
     install : false)
 
 model_dep = declare_dependency(
     include_directories : ['./src'],
+    dependencies : [cz_core_dep],
     link_with : model)
 
 # -------------- TASK --------------
