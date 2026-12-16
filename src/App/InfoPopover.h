@@ -60,10 +60,10 @@ private:
     CZ::AKScroll m_scroll { &content };
     CZ::AKContainer m_body { YGFlexDirectionColumn, false, &m_scroll };
     CZ::AKContainer m_titleRow { YGFlexDirectionRow, false, &m_body };
-    Field m_title { "New Reminder", 15.f, &m_titleRow };
+    CZ::AKTextInput m_title { "New Reminder", &m_titleRow };
     CZ::AKIconButton m_flag { "outlined_flag", 22, &m_titleRow };
-    Field m_notes { "Notes", 13.f, &m_body };
-    Field m_tags { "Add Tags", 13.f, &m_body };
+    CZ::AKTextInput m_notes { "Notes", &m_body };
+    CZ::AKTextInput m_tags { "Add Tags", &m_body };
     CZ::AKSolidColor m_line1 { 0, &m_body };
     CZ::AKCheckBox m_onDay { "On a Day" };
     CZ::AKTextInput m_day { "dd-mm-yyyy" };

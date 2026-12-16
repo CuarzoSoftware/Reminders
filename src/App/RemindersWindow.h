@@ -4,6 +4,7 @@
 #include <App/InfoPopover.h>
 #include <App/ListDialog.h>
 #include <App/ReminderRow.h>
+#include <CZ/AK/AKSelection.h>
 #include <CZ/AK/Effects/AKEdgeShadow.h>
 #include <CZ/AK/Nodes/AKActivityIndicator.h>
 #include <CZ/AK/Nodes/AKSearchField.h>
@@ -107,6 +108,7 @@ private:
     std::vector<std::string> selection() const noexcept;                        // In the order they're shown
     std::vector<std::string> editableSelection() const noexcept;
     void select(const std::set<std::string> &ids) noexcept;
+    void selectionChanged() noexcept;
     void moveSelection(int by, bool extend) noexcept;
     void reveal(const std::string &key) noexcept;
 
@@ -156,8 +158,7 @@ private:
     void menuFor(const CZ::CZPointerButtonEvent &e, std::function<void()> fill) noexcept;
 
     std::string m_view { "today" };
-    std::set<std::string> m_selected;
-    std::string m_anchor, m_cursor;             // Where a selection of several starts, and ends
+    CZ::AKSelection m_selection;
     std::optional<Draft> m_draft;
     bool m_menuComing { false };                // For the one being edited: it doesn't end
     std::map<std::string, CZ::UInt64> m_lingering; // Just completed: until when they're still shown
@@ -181,8 +182,7 @@ private:
     CZ::AKContainer m_tiles { YGFlexDirectionColumn, false, &m_lists };
     std::vector<std::unique_ptr<CZ::AKContainer>> m_tileRows;
     std::vector<std::unique_ptr<Tile>> m_tileNodes;
-    std::map<std::string, std::unique_ptr<CZ::AKText>> m_counts;    // By view
-    std::map<std::string, std::unique_ptr<CZ::AKActivityIndicator>> m_spinners; // By account
+    std::map<std::string, CZ::AKSidebarSection*> m_accounts; // The sections of the sidebar
     CZ::AKContainer m_tags { YGFlexDirectionColumn, false, &m_lists };
     CZ::AKText m_tagsTitle { "Tags", &m_tags };
     CZ::AKContainer m_tagsBox { YGFlexDirectionRow, false, &m_tags };

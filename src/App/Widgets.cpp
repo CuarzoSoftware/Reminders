@@ -319,38 +319,4 @@ void TagChip::windowStateEvent(const CZWindowStateEvent &e)
     updateColors();
 }
 
-/* -------------------------------------------- Field -------------------------------------------- */
-
-Field::Field(const std::string &placeholderText, float fontSize, AKNode *parent) noexcept : AKContainer(YGFlexDirectionRow, false, parent)
-{
-    layout().setFlexShrink(1.f);
-    editor.setEditable(true);
-    editor.setFontSize(fontSize);
-    editor.setTextColor(AKTheme::Label);
-    editor.layout().setFlex(1.f);
-    editor.layout().setMinWidth(4.f);
-    placeholder.setText(placeholderText);
-    placeholder.setFontSize(fontSize);
-    placeholder.setTextColor(AKTheme::TertiaryLabel);
-    placeholder.setPassive();
-    placeholder.layout().setPositionType(YGPositionTypeAbsolute);
-    placeholder.layout().setPosition(YGEdgeLeft, 0.f);
-    placeholder.layout().setPosition(YGEdgeTop, 0.f);
-    editor.onTextChanged.subscribe(this, [this]{ placeholder.setVisible(editor.text().empty()); });
-}
-
-void Field::setText(const std::string &text) noexcept
-{
-    editor.setText(text);
-    placeholder.setVisible(text.empty());
-}
-
-void Field::pointerButtonEvent(const CZPointerButtonEvent &e)
-{
-    AKContainer::pointerButtonEvent(e);
-
-    if (e.pressed && e.button == BTN_LEFT)
-        editor.setKeyboardFocus(true);
-}
-
 }

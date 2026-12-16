@@ -37,6 +37,10 @@ InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(
     m_body.layout().setPadding(YGEdgeVertical, 12.f);
 
     m_titleRow.layout().setGap(YGGutterColumn, 8.f);
+    for (AKTextInput *field : { &m_title, &m_notes, &m_tags })
+        field->setBorderless();
+
+    m_title.setFontSize(15.f);
     m_title.layout().setFlex(1.f);
     m_title.editor.setFontStyle(Medium);
     m_title.editor.setWrapWidth(Width - 2.f * Inset - 32.f);
@@ -186,11 +190,8 @@ InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(
     // Shown only
     if (m_readOnly)
     {
-        for (Field *field : { &m_title, &m_notes, &m_tags })
-        {
-            field->setPassive();
-            field->editor.setPassive();
-        }
+        for (AKTextInput *field : { &m_title, &m_notes, &m_tags })
+            field->setReadOnly(true);
 
         for (AKTextInput *input : { &m_day, &m_time, &m_endDay, &m_url })
         {

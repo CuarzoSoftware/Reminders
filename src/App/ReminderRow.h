@@ -3,6 +3,7 @@
 
 #include <App/Widgets.h>
 #include <Model/Store.h>
+#include <CZ/AK/Nodes/AKTextInput.h>
 #include <CZ/AK/Nodes/AKSolidColor.h>
 #include <functional>
 #include <memory>
@@ -74,7 +75,7 @@ private:
     struct Editor
     {
         explicit Editor(ReminderRow &row) noexcept;
-        Field title, notes;
+        CZ::AKTextInput title, notes;
         CZ::AKContainer chips;
         Chip date, time, tag, flag;
     };

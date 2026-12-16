@@ -129,20 +129,6 @@ private:
     bool m_selected { false };
 };
 
-/// A borderless field with a placeholder, as tall as its text.
-class Field final : public CZ::AKContainer
-{
-public:
-    Field(const std::string &placeholder, float fontSize, CZ::AKNode *parent) noexcept;
-    void setText(const std::string &text) noexcept;
-    const std::string &text() const noexcept { return editor.text(); }
-    CZ::AKCoreTextEditor editor { "", this };
-    CZ::AKText placeholder { "", this };
-
-protected:
-    void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-};
-
 }
 
 #endif // RM_WIDGETS_H

@@ -22,8 +22,8 @@ static constexpr float SubtaskIndent { 26.f };
 /* ------------------------------------------- Editor ------------------------------------------- */
 
 ReminderRow::Editor::Editor(ReminderRow &row) noexcept :
-    title("New Reminder", FontSize, &row.m_column),
-    notes("Notes", SmallSize, &row.m_column),
+    title("New Reminder", &row.m_column),
+    notes("Notes", &row.m_column),
     chips(YGFlexDirectionRow, false, &row.m_column),
     date("calendar_today", &chips), time("schedule", &chips), tag("tag", &chips), flag("outlined_flag", &chips)
 {
@@ -31,8 +31,10 @@ ReminderRow::Editor::Editor(ReminderRow &row) noexcept :
     title.insertBefore(&row.m_line);
     notes.insertAfter(&title);
 
-    for (Field *field : { &title, &notes })
+    for (AKTextInput *field : { &title, &notes })
     {
+        field->setBorderless();
+        field->setFontSize(field == &title ? FontSize : SmallSize);
         field->editor.setFocusArea(&row);
         field->editor.onCancel.subscribe(&row, [&row]{ if (row.onCancel) row.onCancel(); });
         field->editor.onEditingFinished.subscribe(&row, [&row]{ if (row.onFocusLost) row.onFocusLost(); });
@@ -199,7 +201,7 @@ void ReminderRow::updateWidth() noexcept
     m_column.layout().setMargin(YGEdgeRight, TrailingWidth);
 
     if (m_edit && width > 10.f)
-        for (Field *field : { &m_edit->title, &m_edit->notes })
+        for (AKTextInput *field : { &m_edit->title, &m_edit->notes })
             field->editor.setWrapWidth(width);
 }
 

@@ -90,12 +90,8 @@ RemindersWindow::RemindersWindow() noexcept
 
     App::OnChanged().subscribe(this, [this]{ reload(); });
     App::OnSyncingChanged().subscribe(this, [this]{
-        for (auto &[account, spinner] : m_spinners)
-        {
-            const bool syncing { App::Syncing(account) };
-            spinner->setVisible(syncing);
-            syncing ? spinner->start() : spinner->stop();
-        }
+        for (auto &[account, section] : m_accounts)
+            section->setBusy(App::Syncing(account));
     });
     App::OnProblem().subscribe(this, [this](const std::string &title, const std::string &text){
         later([=, this]{ tell(title, text); });
@@ -129,7 +125,7 @@ RemindersWindow::~RemindersWindow() noexcept
 
     finish();
     m_info.reset();
-    m_spinners.clear();
+    m_accounts.clear();
     showDialog(nullptr);
 }
 
@@ -431,8 +427,7 @@ void RemindersWindow::reloadSidebar() noexcept
     if (now != m_sidebarWas)
     {
         m_sidebarWas = now;
-        m_spinners.clear();
-        m_counts.clear();
+        m_accounts.clear();
         m_lists.clear();
         m_tagNodes.clear();
         m_tileNodes.clear();
@@ -485,24 +480,14 @@ void RemindersWindow::reloadSidebar() noexcept
                 item.onContextMenu.subscribe(this, [this, view](const CZPointerButtonEvent &e){ showListMenu(view, e); });
                 item.onDoubleClicked.subscribe(this, [this, id { l->id }]{ later([this, id]{ editList(id); }); });
 
-                auto &text { m_counts[view] = std::make_unique<AKText>("", &item) };
-                text->setPassive();
-                text->setFontSize(13.f);
-                text->setTextColor(AKTheme::SecondaryLabel);
-                text->layout().setMarginAuto(YGEdgeLeft);
-                text->layout().setFlexShrink(0.f);
+                item.setCount(0, true);
+                item.countText()->setFontSize(13.f);
             }
 
             if (!account.empty())
             {
-                auto &spinner { m_spinners[account] = std::make_unique<AKActivityIndicator>(12, &section) };
-                spinner->layout().setPositionType(YGPositionTypeAbsolute);
-                spinner->layout().setPosition(YGEdgeRight, 6.f);
-                spinner->layout().setPosition(YGEdgeTop, 7.f);
-                spinner->setVisible(App::Syncing(account));
-
-                if (App::Syncing(account))
-                    spinner->start();
+                section.setBusy(App::Syncing(account));
+                m_accounts[account] = &section;
             }
         }
 
@@ -532,8 +517,8 @@ void RemindersWindow::reloadSidebar() noexcept
         tile->setSelected(key == view);
     }
 
-    for (const auto &[key, text] : m_counts)
-        text->setText(std::to_string(count(key)));
+    for (AKSidebarItem *item : m_lists.items())
+        item->setCount(size_t(count(item->id)), true);
 
     for (const auto &[key, chip] : m_tagNodes)
         chip->setSelected(key == view);
@@ -865,7 +850,7 @@ void RemindersWindow::reloadPage() noexcept
         look.list = listShown && l ? l->name : std::string();
         look.done = r.completed.has_value();
         look.editable = l && !l->readOnly;
-        look.selected = m_selected.contains(key);
+        look.selected = m_selection.contains(key);
         look.indent = e.indent;
         row->show(r, look);
 
@@ -884,7 +869,7 @@ void RemindersWindow::reloadPage() noexcept
 
     std::erase_if(m_rows, [&rows](const auto &r){ return !rows.contains(r.first); });
     std::erase_if(m_headers, [&headers](const auto &h){ return !headers.contains(h.first); });
-    std::erase_if(m_selected, [&rows](const std::string &id){ return !rows.contains(id); });
+    m_selection.setOrder(m_order);
 
     // Only what isn't in its place is moved (the one being edited keeps the keyboard)
     for (size_t i = 0; i < nodes.size(); i++)
@@ -931,7 +916,7 @@ void RemindersWindow::go(const std::string &view) noexcept
         return;
 
     finish();
-    m_selected.clear();
+    m_selection.clear();
     m_lingering.clear();
     m_view = view;
     m_limit = PageSize;
@@ -985,13 +970,7 @@ void RemindersWindow::toggle(const std::string &id, bool completed) noexcept
 
 std::vector<std::string> RemindersWindow::selection() const noexcept
 {
-    std::vector<std::string> out;
-
-    for (const std::string &key : m_order)
-        if (m_selected.contains(key))
-            out.push_back(key);
-
-    return out;
+    return m_selection.ids();
 }
 
 std::vector<std::string> RemindersWindow::editableSelection() const noexcept
@@ -1003,11 +982,12 @@ std::vector<std::string> RemindersWindow::editableSelection() const noexcept
 
 void RemindersWindow::select(const std::set<std::string> &ids) noexcept
 {
-    m_selected = ids;
+    m_selection.set({ ids.begin(), ids.end() });
+    selectionChanged();
+}
 
-    if (ids.size() == 1)
-        m_anchor = m_cursor = *ids.begin();
-
+void RemindersWindow::selectionChanged() noexcept
+{
     reloadPage();
     m_commands.update();
 }
@@ -1017,20 +997,9 @@ void RemindersWindow::moveSelection(int by, bool extend) noexcept
     if (m_order.empty())
         return;
 
-    const auto index { [this](const std::string &key){ return std::find(m_order.begin(), m_order.end(), key) - m_order.begin(); } };
-    const auto size { std::ptrdiff_t(m_order.size()) };
-    const auto from { index(m_cursor) };
-    const auto to { m_selected.empty() || from == size ? (by > 0 ? 0 : size - 1) : std::clamp<std::ptrdiff_t>(from + by, 0, size - 1) };
-    m_cursor = m_order[size_t(to)];
-
-    if (!extend || index(m_anchor) == size)
-        m_anchor = m_cursor;
-
-    const auto [first, last] { std::minmax({ index(m_anchor), to }) }; // By value (the braces)
-    m_selected = { m_order.begin() + first, m_order.begin() + last + 1 };
-    reloadPage();
-    m_commands.update();
-    reveal(m_cursor);
+    m_selection.move(by, extend);
+    selectionChanged();
+    reveal(m_selection.cursor());
 }
 
 void RemindersWindow::reveal(const std::string &key) noexcept
@@ -1097,7 +1066,7 @@ void RemindersWindow::newReminder(const std::string &afterId) noexcept
 
     d.original = d.r;
     m_draft = std::move(d);
-    m_selected.clear();
+    m_selection.clear();
     reloadPage();
 
     if (ReminderRow *row { draftRow() })
@@ -1121,7 +1090,7 @@ void RemindersWindow::edit(const std::string &id, std::optional<SkPoint> at) noe
     Draft d;
     d.r = d.original = *r;
     m_draft = std::move(d);
-    m_selected.clear();
+    m_selection.clear();
     reloadPage();
 
     if (ReminderRow *row { draftRow() })
@@ -1351,7 +1320,7 @@ void RemindersWindow::openInfo(const std::string &key) noexcept
                     now->order = order;
 
                     if (list != was)
-                        m_selected = { store.move(r->id, list) };
+                        m_selection.set({ store.move(r->id, list) });
                 });
             });
         });
@@ -1596,7 +1565,7 @@ void RemindersWindow::rowButton(const std::string &key, const CZPointerButtonEve
 
     if (e.button == BTN_RIGHT && e.pressed && !draft)
     {
-        if (!m_selected.contains(key))
+        if (!m_selection.contains(key))
             select({ key });
 
         return showReminderMenu(e);
@@ -1630,28 +1599,20 @@ void RemindersWindow::rowButton(const std::string &key, const CZPointerButtonEve
 
     if (AKCanvas::Ctrl())
     {
-        auto ids { m_selected };
-
-        if (!ids.erase(key))
-            ids.insert(key);
-
-        m_anchor = m_cursor = key;
-        return select(ids);
+        m_selection.toggle(key);
+        return selectionChanged();
     }
 
-    const auto anchor { std::find(m_order.begin(), m_order.end(), m_anchor) };
-
-    if (AKCanvas::Shift() && anchor != m_order.end() && !m_selected.empty())
+    if (AKCanvas::Shift() && !m_selection.empty())
     {
-        const auto [first, last] { std::minmax({ anchor, std::find(m_order.begin(), m_order.end(), key) }) };
-        m_cursor = key;
-        return select({ first, last + 1 });
+        m_selection.extendTo(key);
+        return selectionChanged();
     }
 
     m_pressed = key;
     m_pressPos = AKApp::Get()->pointer().pos();
     m_pressEdits = part == ReminderRow::Part::Text && App::Data().editable(key);
-    m_pressSelects = !m_pressEdits && m_selected.contains(key) && m_selected.size() > 1;
+    m_pressSelects = !m_pressEdits && m_selection.contains(key) && m_selection.size() > 1;
 
     if (!m_pressEdits && !m_pressSelects)
         select({ key });
@@ -1669,7 +1630,7 @@ void RemindersWindow::rowMoved() noexcept
         if (SkPoint::Distance(pos, m_pressPos) < 6.f)
             return;
 
-        m_dragged = m_selected.contains(m_pressed) ? editableSelection() : std::vector<std::string>();
+        m_dragged = m_selection.contains(m_pressed) ? editableSelection() : std::vector<std::string>();
 
         if (m_dragged.empty() && App::Data().editable(m_pressed))
             m_dragged = { m_pressed };
@@ -1708,15 +1669,11 @@ void RemindersWindow::rowMoved() noexcept
             m_dropView = view;
     }
 
-    for (AKSidebarItem *item : m_lists.items())
-    {
-        const List *l { App::Data().list(item->id.substr(5)) };
-        const bool here { m_sidebarShown && over(*item) && l && !l->readOnly };
-        item->setDropTarget(here);
-
-        if (here)
-            m_dropView = item->id;
-    }
+    if (const AKSidebarItem *target { m_lists.setDropTargetAt(pos, [this](const AKSidebarItem &item){
+            const List *l { App::Data().list(item.id.substr(5)) };
+            return m_sidebarShown && l && !l->readOnly;
+        }) })
+        m_dropView = target->id;
 
     // Between the ones of the list
     if (const List *l { shownList() }; l && !l->readOnly && sortOf(m_view) == Sort::Manual && over(m_scroll) && !m_order.empty())
@@ -1753,8 +1710,7 @@ void RemindersWindow::endDrag(bool done) noexcept
     for (const auto &tile : m_tileNodes)
         tile->setDropTarget(false);
 
-    for (AKSidebarItem *item : m_lists.items())
-        item->setDropTarget(false);
+    m_lists.clearDropTarget();
 
     const auto ids { std::exchange(m_dragged, {}) };
 
@@ -2136,7 +2092,7 @@ void RemindersWindow::showReminderMenu(const CZPointerButtonEvent &e) noexcept
 
 void RemindersWindow::addCommands() noexcept
 {
-    const auto some { [this]{ return !m_selected.empty(); } };
+    const auto some { [this]{ return !m_selection.empty(); } };
     const auto editables { [this]{ return !editableSelection().empty(); } };
     const auto first { [this]() -> const Reminder* {
         const auto ids { editableSelection() };
@@ -2167,7 +2123,7 @@ void RemindersWindow::addCommands() noexcept
             });
     });
     m_commands.add("delete", "Delete", "⌫", [this]{ later([this]{ removeReminders(editableSelection()); }); }, editables);
-    m_commands.add("select-all", "Select All", "⌃A", [this]{ select({ m_order.begin(), m_order.end() }); });
+    m_commands.add("select-all", "Select All", "⌃A", [this]{ m_selection.selectAll(); selectionChanged(); });
     m_commands.add("find", "Find", "⌃F", [this]{
         setSidebarShown(true);
         m_search.editor.setKeyboardFocus(true);
@@ -2175,7 +2131,7 @@ void RemindersWindow::addCommands() noexcept
 
     m_commands.add("info", "Show Info", "⌃I", [this]{ later([this]{
         if (const auto ids { selection() }; m_draft || ids.size() == 1)
-            openInfo(m_draft ? m_draft->key() : ids.front()); }); }, [this]{ return m_draft || m_selected.size() == 1; });
+            openInfo(m_draft ? m_draft->key() : ids.front()); }); }, [this]{ return m_draft || m_selection.size() == 1; });
     m_commands.add("complete", "Mark as Completed", "⌃⇧C", [this, first]{ later([this, first]{
         if (const Reminder *r { first() })
         {
@@ -2278,9 +2234,9 @@ bool RemindersWindow::shortcut(const CZKeyboardKeyEvent &e) noexcept
 
     if (code == KEY_UP || code == KEY_DOWN)
         moveSelection(code == KEY_UP ? -1 : 1, shift);
-    else if ((code == KEY_ENTER || code == KEY_KPENTER) && m_selected.size() == 1)
-        later([this, id { *m_selected.begin() }]{ edit(id); });
-    else if (code == KEY_ESC && !m_selected.empty())
+    else if ((code == KEY_ENTER || code == KEY_KPENTER) && m_selection.size() == 1)
+        later([this, id { *m_selection.selected().begin() }]{ edit(id); });
+    else if (code == KEY_ESC && !m_selection.empty())
         select({});
     else
         return false;
@@ -2309,7 +2265,7 @@ void RemindersWindow::pointerButtonEvent(const CZPointerButtonEvent &e)
     if (m_draft)
         return;
 
-    if (!m_selected.empty())
+    if (!m_selection.empty())
         return select({});
 
     if (const List *l { shownList() }; m_view != "completed" && m_search.text().empty() && !(l && l->readOnly))
