@@ -442,7 +442,7 @@ void InitMenuBar() noexcept
 
     // The bar's own "Settings…" item, in the menu with the app's name ("About" is MApp's)
     if (auto heaven { app->heaven() })
-        heaven->onSettings.subscribe(app.get(), [heaven]{
+        heaven->onSettings.subscribe(app.get(), [heaven = heaven.get()]{ // Not its owner: the listener would outlive it
             Window().activate(heaven->activationToken());
             Window().command("settings");
         });
