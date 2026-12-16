@@ -33,8 +33,7 @@ public:
         layout().setHeight(PickSize);
         layout().setAlignItems(YGAlignCenter);
         layout().setJustifyContent(YGJustifyCenter);
-        const SkRegion empty;
-        m_ring.setInputRegion(&empty);
+        m_ring.setPassive();
         m_ring.layout().setPositionType(YGPositionTypeAbsolute);
         m_ring.layout().setPosition(YGEdgeAll, 0.f);
         m_tile.setBorderRadius(CZBorderRadius::Make(11));
@@ -63,16 +62,10 @@ protected:
             onClick();
     }
 
-    void colorSchemeEvent(const CZColorSchemeEvent &e) override
-    {
-        AKContainer::colorSchemeEvent(e);
-        update();
-    }
-
 private:
     void update() noexcept
     {
-        m_ring.setBackgroundColor(m_chosen ? AKTheme::ControlHoverFill.resolve(colorScheme()) : SK_ColorTRANSPARENT);
+        m_ring.setBackgroundColor(m_chosen ? AKTheme::ControlHoverFill : CZAdaptiveColor(SK_ColorTRANSPARENT));
     }
 
     AKRoundSolidColor m_ring { 0, CZBorderRadius::Make(15), this };

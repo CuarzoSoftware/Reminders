@@ -19,8 +19,6 @@ static constexpr float FontSize { 13.f }, SmallSize { 12.f };
 static constexpr float TrailingWidth { 56.f };      // For the flag and the information button
 static constexpr float SubtaskIndent { 26.f };
 
-static const SkRegion NoInput;
-
 /* ------------------------------------------- Editor ------------------------------------------- */
 
 ReminderRow::Editor::Editor(ReminderRow &row) noexcept :
@@ -71,7 +69,7 @@ ReminderRow::ReminderRow(const std::string &key, AKNode *parent) noexcept : AKCo
     layout().setMinHeight(31.f);
     layout().setPadding(YGEdgeVertical, 6.f);
 
-    m_fill.setInputRegion(&NoInput);
+    m_fill.setPassive();
     m_fill.layout().setPositionType(YGPositionTypeAbsolute);
     m_fill.layout().setPosition(YGEdgeVertical, 1.f);
     m_fill.layout().setPosition(YGEdgeLeft, -6.f);
@@ -81,13 +79,13 @@ ReminderRow::ReminderRow(const std::string &key, AKNode *parent) noexcept : AKCo
     m_check.layout().setMargin(YGEdgeRight, TextX - 22.f);
     m_check.onClick = [this]{ if (onToggle) onToggle(); };
 
-    m_column.setInputRegion(&NoInput);
+    m_column.setPassive();
     m_column.layout().setFlex(1.f);
     m_column.layout().setMinWidth(0.f);
     m_column.layout().setGap(YGGutterRow, 2.f);
 
     for (AKContainer *line : { &m_line, &m_meta })
-        line->setInputRegion(&NoInput);
+        line->setPassive();
 
     m_line.layout().setGap(YGGutterColumn, 4.f);
     m_meta.layout().setGap(YGGutterColumn, 4.f);
@@ -95,12 +93,12 @@ ReminderRow::ReminderRow(const std::string &key, AKNode *parent) noexcept : AKCo
 
     for (AKText *text : { &m_marks, &m_title, &m_notes, &m_list, &m_due, &m_rule, &m_tags })
     {
-        text->setInputRegion(&NoInput);
+        text->setPassive();
         text->setFontSize(text == &m_marks || text == &m_title ? FontSize : SmallSize);
         text->setTextColor(AKTheme::SecondaryLabel);
     }
 
-    m_repeat.setInputRegion(&NoInput);
+    m_repeat.setPassive();
     m_title.setWraps(true);
     m_title.layout().setFlexShrink(1.f);
     m_notes.setWraps(true);
@@ -112,7 +110,7 @@ ReminderRow::ReminderRow(const std::string &key, AKNode *parent) noexcept : AKCo
     m_url.text().setFontSize(SmallSize);
     m_url.onClick = [this](const CZPointerButtonEvent &){ App::Open(m_shown.url); };
 
-    m_flag.setInputRegion(&NoInput);
+    m_flag.setPassive();
     m_flag.layout().setPositionType(YGPositionTypeAbsolute);
     m_flag.layout().setPosition(YGEdgeRight, 28.f);
     m_flag.layout().setPosition(YGEdgeTop, 7.f);
@@ -123,7 +121,7 @@ ReminderRow::ReminderRow(const std::string &key, AKNode *parent) noexcept : AKCo
     m_info.setCursor(CZCursorShape::Default);
     m_info.icon.setSize(17);
 
-    m_separator.setInputRegion(&NoInput);
+    m_separator.setPassive();
     m_separator.setColor(AKTheme::Separator);
     m_separator.layout().setPositionType(YGPositionTypeAbsolute);
     m_separator.layout().setPosition(YGEdgeLeft, TextX);
@@ -184,8 +182,8 @@ void ReminderRow::updateColors() noexcept
     m_marks.setTextColor(m_look.done ? AKTheme::SecondaryLabel : m_look.color);
     m_title.setTextColor(m_shown.title.empty() ? AKTheme::TertiaryLabel : m_look.done ? AKTheme::SecondaryLabel : AKTheme::Label);
     m_due.setTextColor(m_shown.overdue() && !m_look.done ? AKTheme::SystemRed : AKTheme::SecondaryLabel);
-    m_repeat.setColor(AKTheme::SecondaryLabel.resolve(scheme));
-    m_flag.setColor(AKTheme::SystemOrange.resolve(scheme));
+    m_repeat.setColor(AKTheme::SecondaryLabel);
+    m_flag.setColor(AKTheme::SystemOrange);
     m_info.setIconColor(AKTheme::ControlAccent);
 }
 
@@ -353,12 +351,12 @@ void ReminderRow::windowStateEvent(const CZWindowStateEvent &e)
 
 GroupHeader::GroupHeader(const std::string &key, AKNode *parent) noexcept : AKContainer(YGFlexDirectionColumn, false, parent), key(key)
 {
-    setInputRegion(&NoInput);
+    setPassive();
     layout().setFlexShrink(0.f);
-    m_text.setInputRegion(&NoInput);
+    m_text.setPassive();
     m_text.setFontStyle(Bold);
     m_text.setTruncates(true);
-    m_line.setInputRegion(&NoInput);
+    m_line.setPassive();
     m_line.setColor(AKTheme::Separator);
     m_line.layout().setHeight(1.f);
     m_line.layout().setMargin(YGEdgeTop, 5.f);

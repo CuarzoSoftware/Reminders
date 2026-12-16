@@ -18,8 +18,6 @@ namespace RM
 const SkFontStyle Medium { SkFontStyle::kMedium_Weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant };
 const SkFontStyle Bold { SkFontStyle::kBold_Weight, SkFontStyle::kNormal_Width, SkFontStyle::kUpright_Slant };
 
-static const SkRegion NoInput;
-
 bool PointerOver(const AKNode &node) noexcept
 {
     const SkPoint pos { AKApp::Get()->pointer().pos() };
@@ -89,9 +87,9 @@ Link::Link(const std::string &text, const std::string &icon, CZAdaptiveColor col
     layout().setAlignSelf(YGAlignFlexStart);
     layout().setGap(YGGutterColumn, 5.f);
     layout().setFlexShrink(1.f);
-    m_icon.setInputRegion(&NoInput);
+    m_icon.setPassive();
     m_icon.setVisible(!icon.empty());
-    m_text.setInputRegion(&NoInput);
+    m_text.setPassive();
     m_text.setTruncates(true);
     m_text.layout().setFlexShrink(1.f);
     m_text.setText(text);
@@ -101,9 +99,8 @@ Link::Link(const std::string &text, const std::string &icon, CZAdaptiveColor col
 
 void Link::setColor(CZAdaptiveColor color) noexcept
 {
-    m_color = color;
     m_text.setTextColor(color);
-    m_icon.setColor(color.resolve(colorScheme()));
+    m_icon.setColor(color);
 }
 
 void Link::pointerButtonEvent(const CZPointerButtonEvent &e)
@@ -112,12 +109,6 @@ void Link::pointerButtonEvent(const CZPointerButtonEvent &e)
 
     if (e.pressed && e.button == BTN_LEFT && onClick)
         onClick(e);
-}
-
-void Link::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKContainer::colorSchemeEvent(e);
-    setColor(m_color);
 }
 
 /* --------------------------------------------- Chip --------------------------------------------- */
@@ -133,10 +124,10 @@ Chip::Chip(const std::string &icon, AKNode *parent) noexcept :
     layout().setPadding(YGEdgeHorizontal, 7.f);
     layout().setGap(YGGutterColumn, 5.f);
     m_text.setFontSize(12.f);
-    m_text.setInputRegion(&NoInput);
-    m_icon.setInputRegion(&NoInput);
+    m_text.setPassive();
+    m_icon.setPassive();
     m_icon.setVisible(!icon.empty());
-    m_clear.setInputRegion(&NoInput);
+    m_clear.setPassive();
     set("", false);
 }
 
@@ -158,10 +149,9 @@ void Chip::setIcon(const std::string &icon, CZAdaptiveColor color) noexcept
 
 void Chip::updateColors() noexcept
 {
-    const auto scheme { colorScheme() };
-    setBackgroundColor((m_hover ? AKTheme::ControlHoverFill : AKTheme::ControlFill).resolve(scheme));
-    m_icon.setColor(m_iconColor.resolve(scheme));
-    m_clear.setColor(AKTheme::SecondaryLabel.resolve(scheme));
+    setBackgroundColor(m_hover ? AKTheme::ControlHoverFill : AKTheme::ControlFill);
+    m_icon.setColor(m_iconColor);
+    m_clear.setColor(AKTheme::SecondaryLabel);
 }
 
 void Chip::pointerEnterEvent(const CZPointerEnterEvent &e)
@@ -191,12 +181,6 @@ void Chip::pointerButtonEvent(const CZPointerButtonEvent &e)
         onClick(e);
 }
 
-void Chip::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 /* --------------------------------------------- Tile --------------------------------------------- */
 
 // Over the sidebar's blur: lighter than it
@@ -213,19 +197,19 @@ Tile::Tile(const std::string &key, AKNode *parent) noexcept : AKRoundSolidColor(
     layout().setPadding(YGEdgeHorizontal, 8.f);
     layout().setPadding(YGEdgeTop, 6.f);
     layout().setPadding(YGEdgeBottom, 5.f);
-    m_top.setInputRegion(&NoInput);
+    m_top.setPassive();
     m_top.layout().setAlignItems(YGAlignCenter);
     m_icon.setBorderRadius(CZBorderRadius::Make(13));
     m_icon.icon.setSize(17);
-    m_count.setInputRegion(&NoInput);
+    m_count.setPassive();
     m_count.setFontSize(18.f);
     m_count.setFontStyle(Bold);
     m_count.layout().setMarginAuto(YGEdgeLeft);
-    m_title.setInputRegion(&NoInput);
+    m_title.setPassive();
     m_title.setFontSize(12.f);
     m_title.setFontStyle(Medium);
     m_title.setTruncates(true);
-    m_day.setInputRegion(&NoInput);
+    m_day.setPassive();
     m_day.setFontSize(7.f);
     m_day.setFontStyle(Bold);
     m_day.setTextColor(AKTheme::White);
@@ -264,9 +248,8 @@ void Tile::setDropTarget(bool target) noexcept
 
 void Tile::updateColors() noexcept
 {
-    const auto scheme { colorScheme() };
     const bool strong { m_selected && activated() };
-    setBackgroundColor(strong ? m_color.resolve(scheme) : (m_selected || m_dropTarget ? TileInactive : TileFill).resolve(scheme));
+    setBackgroundColor(strong ? m_color : (m_selected || m_dropTarget ? TileInactive : TileFill));
     m_icon.setTileColor(strong ? AKTheme::White : m_color);
     m_icon.setIconColor(strong ? m_color : AKTheme::White);
     m_day.setTextColor(strong ? m_color : AKTheme::White);
@@ -287,12 +270,6 @@ void Tile::pointerButtonEvent(const CZPointerButtonEvent &e)
         onContextMenu(e);
 }
 
-void Tile::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
-}
-
 void Tile::windowStateEvent(const CZWindowStateEvent &e)
 {
     AKRoundSolidColor::windowStateEvent(e);
@@ -308,7 +285,7 @@ TagChip::TagChip(const std::string &text, AKNode *parent) noexcept : AKRoundSoli
     layout().setAlignItems(YGAlignCenter);
     layout().setPadding(YGEdgeHorizontal, 8.f);
     layout().setMaxWidthPercent(100.f);
-    m_text.setInputRegion(&NoInput);
+    m_text.setPassive();
     m_text.setFontSize(12.f);
     m_text.setTruncates(true);
     m_text.layout().setFlexShrink(1.f);
@@ -323,9 +300,8 @@ void TagChip::setSelected(bool selected) noexcept
 
 void TagChip::updateColors() noexcept
 {
-    const auto scheme { colorScheme() };
     const bool strong { m_selected && activated() };
-    setBackgroundColor(strong ? AKTheme::ControlAccent.resolve(scheme) : (m_selected ? TileInactive : TileFill).resolve(scheme));
+    setBackgroundColor(strong ? AKTheme::ControlAccent : (m_selected ? TileInactive : TileFill));
     m_text.setTextColor(strong ? AKTheme::White : AKTheme::Label);
 }
 
@@ -335,12 +311,6 @@ void TagChip::pointerButtonEvent(const CZPointerButtonEvent &e)
 
     if (e.pressed && e.button == BTN_LEFT && onClick)
         onClick();
-}
-
-void TagChip::colorSchemeEvent(const CZColorSchemeEvent &e)
-{
-    AKRoundSolidColor::colorSchemeEvent(e);
-    updateColors();
 }
 
 void TagChip::windowStateEvent(const CZWindowStateEvent &e)
@@ -362,7 +332,7 @@ Field::Field(const std::string &placeholderText, float fontSize, AKNode *parent)
     placeholder.setText(placeholderText);
     placeholder.setFontSize(fontSize);
     placeholder.setTextColor(AKTheme::TertiaryLabel);
-    placeholder.setInputRegion(&NoInput);
+    placeholder.setPassive();
     placeholder.layout().setPositionType(YGPositionTypeAbsolute);
     placeholder.layout().setPosition(YGEdgeLeft, 0.f);
     placeholder.layout().setPosition(YGEdgeTop, 0.f);
@@ -381,14 +351,6 @@ void Field::pointerButtonEvent(const CZPointerButtonEvent &e)
 
     if (e.pressed && e.button == BTN_LEFT)
         editor.setKeyboardFocus(true);
-}
-
-bool PlainScroll::eventFilter(const CZEvent &event, CZObject &target) noexcept
-{
-    if (event.type() == CZEvent::Type::KeyboardKey)
-        return AKContainer::eventFilter(event, target);
-
-    return AKScroll::eventFilter(event, target);
 }
 
 }

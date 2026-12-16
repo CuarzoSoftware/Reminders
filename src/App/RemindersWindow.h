@@ -214,7 +214,7 @@ private:
     CZ::AKWindowButtonGroup m_buttons { &m_buttonsBox };
     CZ::AKToolbarButton m_add { "add", &m_header };
     CZ::AKText m_empty { "", &m_main };
-    PlainScroll m_scroll { &m_main };
+    CZ::AKScroll m_scroll { &m_main };
     CZ::AKContainer m_page { YGFlexDirectionColumn, false, &m_scroll };
     CZ::AKContainer m_titleRow { YGFlexDirectionRow, false, &m_page };
     CZ::AKText m_title { "", &m_titleRow };

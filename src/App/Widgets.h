@@ -50,7 +50,6 @@ public:
 
 protected:
     void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZ::CZColorSchemeEvent &e) override;
 
 private:
     CZ::AKFontIcon m_icon;
@@ -72,7 +71,6 @@ protected:
     void pointerEnterEvent(const CZ::CZPointerEnterEvent &e) override;
     void pointerLeaveEvent(const CZ::CZPointerLeaveEvent &e) override;
     void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZ::CZColorSchemeEvent &e) override;
 
 private:
     void updateColors() noexcept;
@@ -100,7 +98,6 @@ public:
 
 protected:
     void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZ::CZColorSchemeEvent &e) override;
     void windowStateEvent(const CZ::CZWindowStateEvent &e) override;
 
 private:
@@ -124,7 +121,6 @@ public:
 
 protected:
     void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-    void colorSchemeEvent(const CZ::CZColorSchemeEvent &e) override;
     void windowStateEvent(const CZ::CZWindowStateEvent &e) override;
 
 private:
@@ -145,16 +141,6 @@ public:
 
 protected:
     void pointerButtonEvent(const CZ::CZPointerButtonEvent &e) override;
-};
-
-/// A scroll view that leaves the keys alone (AKScroll scrolls with the arrows, which the fields and the list use).
-class PlainScroll final : public CZ::AKScroll
-{
-public:
-    using AKScroll::AKScroll;
-
-protected:
-    bool eventFilter(const CZ::CZEvent &event, CZ::CZObject &target) noexcept override;
 };
 
 }

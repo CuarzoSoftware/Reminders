@@ -42,8 +42,6 @@ static constexpr CZAdaptiveColor AllColor { 0xFF5B626A, 0xFF6B737B };
 
 const std::string RemindersWindow::Draft::New { "new" };
 
-static const SkRegion NoInput;
-
 // What a shortcut's last part is ("N", "1", "←"...)
 static uint32_t KeyOf(const std::string &key) noexcept
 {
@@ -215,6 +213,7 @@ void RemindersWindow::buildLayout() noexcept
         });
     });
 
+    m_lists.setKeyboardScrolling(false); // The arrow keys move the reminders' selection
     m_lists.layout().setFlex(1.f);
     m_lists.onSelectionChanged.subscribe(this, [this](AKSidebarItem *item){
         if (item && !m_reloading)
@@ -227,7 +226,7 @@ void RemindersWindow::buildLayout() noexcept
     m_tiles.layout().setFlexShrink(0.f);
     m_tiles.layout().setMargin(YGEdgeBottom, 8.f);
     m_tags.layout().setFlexShrink(0.f);
-    m_tagsTitle.setInputRegion(&NoInput);
+    m_tagsTitle.setPassive();
     m_tagsTitle.setFontSize(11.f);
     m_tagsTitle.setFontStyle(Bold);
     m_tagsTitle.setTextColor(AKTheme::TertiaryLabel);
@@ -266,13 +265,14 @@ void RemindersWindow::buildLayout() noexcept
     for (AKNode *node : std::initializer_list<AKNode*>{ &m_main, &m_header, &m_scroll, m_scroll.slot(), &m_page, &m_titleRow })
         node->userCaps.add(UCWindowMove);
 
-    m_empty.setInputRegion(&NoInput);
+    m_empty.setPassive();
     m_empty.setFontSize(20.f);
     m_empty.setTextColor(AKTheme::TertiaryLabel);
     m_empty.layout().setPositionType(YGPositionTypeAbsolute);
     m_empty.layout().positionPercent(YGEdgeTop, 50.f);
     m_empty.layout().setAlignSelf(YGAlignCenter);
 
+    m_scroll.setKeyboardScrolling(false); // The arrow keys move the selection
     m_scroll.layout().setFlex(1.f);
     m_scroll.verticalBar().setRailVisible(false);
     m_page.layout().setWidthPercent(100.f);
@@ -286,7 +286,7 @@ void RemindersWindow::buildLayout() noexcept
 
     for (AKText *text : { &m_title, &m_titleCount })
     {
-        text->setInputRegion(&NoInput);
+        text->setPassive();
         text->setFontSize(28.f);
     }
 
@@ -297,11 +297,11 @@ void RemindersWindow::buildLayout() noexcept
     m_completedRow.layout().setGap(YGGutterColumn, 5.f);
     m_completedRow.layout().setAlignItems(YGAlignCenter);
     m_completedRow.layout().setMargin(YGEdgeBottom, 6.f);
-    m_completedText.setInputRegion(&NoInput);
+    m_completedText.setPassive();
     m_completedText.setFontSize(13.f);
     m_completedText.setTextColor(AKTheme::SecondaryLabel);
     m_completedSpace.layout().setFlexGrow(1.f);
-    m_completedSpace.setInputRegion(&NoInput);
+    m_completedSpace.setPassive();
 
     for (Link *link : { &m_clear, &m_showCompleted })
         link->layout().setAlignSelf(YGAlignCenter);
@@ -315,25 +315,25 @@ void RemindersWindow::buildLayout() noexcept
         });
     };
     m_showCompleted.onClick = [this](const CZPointerButtonEvent &){ command("show-completed"); };
-    m_items.setInputRegion(&NoInput);
+    m_items.setPassive();
     m_items.layout().setFlexShrink(0.f);
     m_more.layout().setMargin(YGEdgeTop, 12.f);
     m_more.onClick = [this](const CZPointerButtonEvent &){ later([this]{ m_limit += PageSize; reloadPage(); }); };
 
-    m_dropLine.setInputRegion(&NoInput);
+    m_dropLine.setPassive();
     m_dropLine.layout().setPositionType(YGPositionTypeAbsolute);
     m_dropLine.layout().setPosition(YGEdgeLeft, Margin);
     m_dropLine.layout().setPosition(YGEdgeRight, Margin);
     m_dropLine.layout().setHeight(2.f);
-    m_dropLine.setBackgroundColor(AKTheme::ControlAccent.resolve(colorScheme()));
+    m_dropLine.setBackgroundColor(AKTheme::ControlAccent);
     m_dropLine.setVisible(false);
 
-    m_drag.setInputRegion(&NoInput);
+    m_drag.setPassive();
     m_drag.layout().setPositionType(YGPositionTypeAbsolute);
     m_drag.layout().setHeight(20.f);
     m_drag.layout().setPadding(YGEdgeHorizontal, 8.f);
     m_drag.layout().setAlignItems(YGAlignCenter);
-    m_drag.setBackgroundColor(AKTheme::ControlAccent.resolve(colorScheme()));
+    m_drag.setBackgroundColor(AKTheme::ControlAccent);
     m_drag.setVisible(false);
     m_dragText.setFontSize(12.f);
     m_dragText.setTextColor(AKTheme::White);
@@ -544,7 +544,7 @@ void RemindersWindow::reloadSidebar() noexcept
                 item.onDoubleClicked.subscribe(this, [this, id { l->id }]{ later([this, id]{ editList(id); }); });
 
                 auto &text { m_counts[view] = std::make_unique<AKText>("", &item) };
-                text->setInputRegion(&NoInput);
+                text->setPassive();
                 text->setFontSize(13.f);
                 text->setTextColor(AKTheme::SecondaryLabel);
                 text->layout().setMarginAuto(YGEdgeLeft);
@@ -1100,12 +1100,10 @@ void RemindersWindow::reveal(const std::string &key) noexcept
         if (it == m_rows.end())
             return;
 
-        const SkIRect view { m_scroll.worldRect() }, rect { it->second->worldRect() };
-
-        if (rect.fBottom > view.fBottom - 8)
-            m_scroll.setOffsetY(int(m_scroll.offsetY()) - (rect.fBottom - view.fBottom + 8));
-        else if (rect.fTop < view.fTop)
-            m_scroll.setOffsetY(key == m_order.front() ? 0 : int(m_scroll.offsetY()) + (view.fTop - rect.fTop));
+        if (key == m_order.front())
+            m_scroll.setOffsetY(0); // With the title above it
+        else
+            m_scroll.reveal(*it->second, 8.f);
     }); });
 }
 

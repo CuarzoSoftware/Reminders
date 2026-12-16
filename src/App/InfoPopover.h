@@ -58,7 +58,7 @@ private:
     std::vector<std::string> m_rules;               // Of repeat's
 
     // Everything scrolls if it's taller than the screen
-    PlainScroll m_scroll { &content };
+    CZ::AKScroll m_scroll { &content };
     CZ::AKContainer m_body { YGFlexDirectionColumn, false, &m_scroll };
     CZ::AKContainer m_titleRow { YGFlexDirectionRow, false, &m_body };
     Field m_title { "New Reminder", 15.f, &m_titleRow };

@@ -18,8 +18,6 @@ static constexpr float Width { 310.f };
 static constexpr float Inset { 14.f };
 static constexpr float LabelWidth { 86.f };
 
-static const SkRegion NoInput;
-
 InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(r.flagged)
 {
     const Store &store { App::Data() };
@@ -30,6 +28,7 @@ InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(
     content.layout().setPadding(YGEdgeAll, 0.f);
     content.layout().setFlexShrink(1.f);
     content.layout().setMinHeight(0.f);
+    m_scroll.setKeyboardScrolling(false); // The arrow keys move the fields' caret
     m_scroll.layout().setFlexGrow(0.f);
     m_scroll.layout().setFlexShrink(1.f);
     m_scroll.layout().setMinHeight(0.f);
@@ -191,14 +190,14 @@ InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(
     {
         for (Field *field : { &m_title, &m_notes, &m_tags })
         {
-            field->setInputRegion(&NoInput);
-            field->editor.setInputRegion(&NoInput);
+            field->setPassive();
+            field->editor.setPassive();
         }
 
         for (AKTextInput *input : { &m_day, &m_time, &m_endDay, &m_url })
         {
-            input->setInputRegion(&NoInput);
-            input->editor.setInputRegion(&NoInput);
+            input->setPassive();
+            input->editor.setPassive();
         }
 
         for (AKPopUpButton *button : std::initializer_list<AKPopUpButton*>{ &m_repeat, &m_end, &m_priority, &m_list })
