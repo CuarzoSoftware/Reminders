@@ -81,6 +81,9 @@ namespace App
     /// The menu bar's connection (Heaven), nullptr: no menu bar.
     std::shared_ptr<CZ::HNClientAPI::HNClient> Heaven() noexcept;
 
+    /// Shows what the app is (the bar's "About" item).
+    void About(const std::string &activationToken = {}) noexcept;
+
     /// Owns `org.cuarzo.Reminders` on the session bus, so launching it again shows this one (see main()).
     void InitBus() noexcept;
 

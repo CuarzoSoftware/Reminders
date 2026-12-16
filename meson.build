@@ -56,6 +56,7 @@ if get_option('app')
 
     executable(
         'cz-reminders',
+        cpp_args : ['-DAPP_VERSION="' + meson.project_version() + '"'],
         sources : run_command('find', './src/App', '-type', 'f', '-name', '*.cpp', check : false).stdout().strip().split('\n'),
         include_directories : ['./src'],
         dependencies : [

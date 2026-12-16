@@ -9,6 +9,7 @@
 #include <CZ/AK/AKClipboard.h>
 #include <CZ/Core/Utils/CZProcess.h>
 #include <CZ/Marco/MApp.h>
+#include <CZ/Marco/Roles/MAboutWindow.h>
 #include <CZ/Heaven/Client/HNClient.h>
 #include <systemd/sd-bus.h>
 #include <algorithm>
@@ -44,6 +45,7 @@ struct Step
 static Store s_store;
 static std::deque<Step> s_undo, s_redo;
 static std::unique_ptr<RemindersWindow> s_window;
+static std::unique_ptr<MAboutWindow> s_about;
 static std::shared_ptr<CZBus> s_bus;
 static sd_bus_slot *s_object { nullptr };
 static std::shared_ptr<SVAccounts> s_accounts;
@@ -184,6 +186,7 @@ void Load() noexcept
 
 void Unload() noexcept
 {
+    s_about.reset();
     s_window.reset(); // Saves what's being edited
     s_watch.reset();
     s_reload.reset();
@@ -432,6 +435,28 @@ RemindersWindow &Window() noexcept
     return *s_window;
 }
 
+void About(const std::string &activationToken) noexcept
+{
+    if (!s_about)
+    {
+        s_about = std::make_unique<MAboutWindow>(MAboutWindow::Info {
+            .name = "Reminders",
+            .version = APP_VERSION,
+            .description = "Keep track of what you have to do: lists with dates, subtasks and tags, alerts at the right time, and everything in sync with your Internet accounts.",
+            .details = {
+                { "Developer", "Eduardo Hopperdietzel" },
+                { "Contact", "ehopperdietzel@gmail.com", "mailto:ehopperdietzel@gmail.com" },
+                { "Source Code", "github.com/CuarzoSoftware/Reminders", "https://github.com/CuarzoSoftware/Reminders" },
+                { "Report a Bug", "Issues on GitHub", "https://github.com/CuarzoSoftware/Reminders/issues" },
+                { "License", "GNU LGPL 2.1", "https://github.com/CuarzoSoftware/Reminders/blob/main/LICENSE" },
+                { "Part of", "Cuarzo Desktop", "https://github.com/CuarzoSoftware/Cuarzo" } },
+            .copyright = "Copyright © 2026 Eduardo Hopperdietzel",
+            .icon = "basket" });
+    }
+
+    s_about->open(activationToken);
+}
+
 std::shared_ptr<HNClientAPI::HNClient> Heaven() noexcept
 {
     static std::shared_ptr<HNClientAPI::HNClient> client;
@@ -455,6 +480,13 @@ std::shared_ptr<HNClientAPI::HNClient> Heaven() noexcept
                     heaven->setPrivateHandle(MApp::Get()->privateHandle());
                     heaven->commit();
                 }
+            });
+
+            // The bar's own "About" and "Settings…" items, in the menu with the app's name
+            client->onAbout.subscribe(app.get(), []{ About(Heaven()->activationToken()); });
+            client->onSettings.subscribe(app.get(), []{
+                Window().activate(Heaven()->activationToken());
+                Window().command("settings");
             });
             client->onQuit.subscribe(app.get(), []{ MApp::Get()->exit(); });
             client->commit();

@@ -2311,7 +2311,9 @@ void RemindersWindow::addCommands() noexcept
     add("list-info", "Show List Info", "", [this]{ later([this]{ editList(m_view.substr(5)); }); }, isList);
     add("delete-list", "Delete List…", "", [this]{ later([this]{ deleteList(m_view.substr(5)); }); },
         [this]{ const List *l { shownList() }; return l && !l->readOnly; });
+    // Not in the menus: the bar has its own, in the menu with the app's name (see App::Heaven())
     add("settings", "Settings…", "⌃,", [this]{ later([this]{ openSettings(); }); });
+    add("about", "About Reminders…", "", [this]{ later([]{ App::About(); }); });
 
     add("sidebar", "Show Sidebar", "⌃⌥S", [this]{ setSidebarShown(!m_sidebarShown); }, {}, [this]{ return m_sidebarShown; });
     add("show-completed", "Show Completed", "⌃⇧H", [this]{ later([this]{
@@ -2398,7 +2400,7 @@ void RemindersWindow::buildMenuBar() noexcept
 
     // ">" and a title: a submenu with the ones up to "<"
     const std::vector<std::pair<std::string, std::vector<std::string>>> menus {
-        { "File", { "new-reminder", "new-list", "-", "close", "-", "list-info", "delete-list", "-", "settings" } },
+        { "File", { "new-reminder", "new-list", "-", "close", "-", "list-info", "delete-list" } },
         { "Edit", { "undo", "redo", "-", "cut", "copy", "paste", "delete", "-", "select-all", "find", "-", "info", "complete", "flag", "-",
                     "due-today", "due-tomorrow", "-", "indent", "outdent" } },
         { "View", { "sidebar", "-", ">Sort By", "sort-0", "sort-1", "sort-2", "sort-3", "sort-4", "<", "show-completed", "-",
