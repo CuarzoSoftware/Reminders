@@ -1,18 +1,17 @@
 #include <App/RemindersWindow.h>
 #include <App/App.h>
+#include <CZ/Marco/MApp.h>
 #include <CZ/AK/AKApp.h>
 #include <CZ/AK/AKClipboard.h>
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/Nodes/AKFormRow.h>
 #include <CZ/AK/Nodes/AKFormSection.h>
 #include <CZ/Marco/Nodes/MMenuAction.h>
-#include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
 #include <CZ/Core/CZTime.h>
 #include <CZ/Core/Events/CZKeyboardKeyEvent.h>
 #include <CZ/Core/Events/CZLayoutEvent.h>
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
-#include <CZ/Core/Utils/CZProcess.h>
 #include <linux/input-event-codes.h>
 #include <algorithm>
 
@@ -277,12 +276,12 @@ void RemindersWindow::buildLayout() noexcept
     m_dragText.setTextColor(AKTheme::White);
 }
 
-void RemindersWindow::present() noexcept
+void RemindersWindow::present(const std::string &activationToken) noexcept
 {
     if (!mapped())
         setMapped(true);
 
-    activate();
+    activate(activationToken);
 }
 
 /* ---------------------------------------- What's shown ---------------------------------------- */
@@ -1980,7 +1979,7 @@ void RemindersWindow::openSettings() noexcept
     section.updateSeparators();
 
     d->addButton("Internet Accounts…", MDialog::Role::Normal, []{
-        CZProcess::SpawnDetached({ "cz-settings", "accounts" });
+        MApp::Get()->launch({ "cz-settings", "accounts" });
         return true;
     });
     d->addButton("Done", MDialog::Role::Default);
@@ -2206,8 +2205,7 @@ bool RemindersWindow::shortcut(const CZKeyboardKeyEvent &e) noexcept
 {
     const uint32_t code { e.code == KEY_DELETE ? uint32_t(KEY_BACKSPACE) : e.code };
     const bool typing { dynamic_cast<AKCoreTextEditor*>(scene().keyboardFocus()) != nullptr };
-    auto keymap { CZCore::Get()->keymap() };
-    const bool ctrl { keymap && keymap->ctrl() }, shift { keymap && keymap->shift() }, alt { keymap && keymap->alt() };
+    const bool ctrl { CZKeymap::CtrlHeld() }, shift { CZKeymap::ShiftHeld() }, alt { CZKeymap::AltHeld() };
 
     if (m_dragging && code == KEY_ESC)
     {

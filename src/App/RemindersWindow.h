@@ -47,7 +47,7 @@ public:
     ~RemindersWindow() noexcept;
 
     /// Brought forward (another launch).
-    void present() noexcept;
+    void present(const std::string &activationToken = {}) noexcept;
 
     /// Shows the reminder @p id, wherever it is.
     void show(const std::string &id) noexcept;

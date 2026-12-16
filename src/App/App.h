@@ -3,6 +3,7 @@
 
 #include <Model/Store.h>
 #include <CZ/Core/CZSignal.h>
+#include <CZ/Marco/MAppRequest.h>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -80,14 +81,9 @@ namespace App
     /// The menu bar's app menu: About (see MApp::setAbout()) and Settings.
     void InitMenuBar() noexcept;
 
-    /// Owns `org.cuarzo.Reminders` on the session bus, so launching it again shows this one (see main()).
-    void InitBus() noexcept;
-
-    /// What another launch can ask for.
-    enum class Request { Open, Show, Complete };
-
-    /// Asks the instance already running to do it (@p id: Reminder::id, if it's about one). False: none runs.
-    bool AskRunning(Request request, const std::string &id = {}) noexcept;
+    /// What it's launched for (again, while it's running, see main()): comes forward, "show"s a
+    /// reminder (its Reminder::id) or only "complete"s it.
+    void Handle(const CZ::MAppRequest &request) noexcept;
 
     /// Completes the reminder @p id without showing anything (there's no instance running).
     bool CompleteAlone(const std::string &id) noexcept;

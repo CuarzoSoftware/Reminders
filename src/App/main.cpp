@@ -14,20 +14,19 @@ using namespace RM;
 
 int main(int argc, char **argv)
 {
-    App::Request request { App::Request::Open };
-    std::string id;
+    MAppRequest request;
 
     for (int i = 1; i < argc; i++)
     {
         if (!strcmp(argv[i], "--show") && i + 1 < argc)
         {
-            request = App::Request::Show;
-            id = argv[++i];
+            request.action = "show";
+            request.parameters = { argv[++i] };
         }
         else if (!strcmp(argv[i], "--complete") && i + 1 < argc)
         {
-            request = App::Request::Complete;
-            id = argv[++i];
+            request.action = "complete";
+            request.parameters = { argv[++i] };
         }
         else
         {
@@ -43,11 +42,11 @@ int main(int argc, char **argv)
     }
 
     // Already running: that one does it
-    if (App::AskRunning(request, id))
+    if (request.send("org.cuarzo.Reminders"))
         return 0;
 
-    if (request == App::Request::Complete)
-        return App::CompleteAlone(id) ? 0 : 1;
+    if (request.action == "complete")
+        return App::CompleteAlone(request.parameter()) ? 0 : 1;
 
     auto app { MApp::Make() };
 
@@ -57,7 +56,7 @@ int main(int argc, char **argv)
     app->setAppId("org.cuarzo.Reminders");
     MTheme::CSDMoveOutset = 60; // The window is also dragged by the space above the title
     App::Load();
-    App::InitBus();
+    app->setRequestHandler(App::Handle);
     App::InitMenuBar();
 
     RemindersWindow &window { App::Window() };
@@ -65,8 +64,8 @@ int main(int argc, char **argv)
     App::AskForAccounts();
     App::CheckProblems();
 
-    if (request == App::Request::Show)
-        window.show(id);
+    if (!request.action.empty())
+        window.show(request.parameter());
 
     // For scripts and tests: commands run a second apart ("new-reminder,today")
     std::vector<std::string> commands;

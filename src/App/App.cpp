@@ -3,14 +3,12 @@
 #include <Model/Remote.h>
 #include <CZ/Services/SVAccounts.h>
 #include <CZ/AK/AKApp.h>
-#include <CZ/Core/CZBus.h>
 #include <CZ/Core/CZEventSource.h>
 #include <CZ/Core/CZTimer.h>
 #include <CZ/AK/AKClipboard.h>
 #include <CZ/Core/Utils/CZProcess.h>
 #include <CZ/Marco/MApp.h>
 #include <CZ/Heaven/Client/HNClient.h>
-#include <systemd/sd-bus.h>
 #include <algorithm>
 #include <cstdio>
 #include <deque>
@@ -25,8 +23,6 @@ using namespace CZ;
 namespace RM::App
 {
 
-static constexpr const char *BusName { "org.cuarzo.Reminders" };
-static constexpr const char *BusPath { "/org/cuarzo/Reminders" };
 static constexpr const char *AppId { "org.cuarzo.Reminders" };   // For the Internet accounts
 static constexpr size_t MaxUndo { 100 };
 
@@ -44,8 +40,6 @@ struct Step
 static Store s_store;
 static std::deque<Step> s_undo, s_redo;
 static std::unique_ptr<RemindersWindow> s_window;
-static std::shared_ptr<CZBus> s_bus;
-static sd_bus_slot *s_object { nullptr };
 static std::shared_ptr<SVAccounts> s_accounts;
 static std::shared_ptr<CZEventSource> s_watch;
 static std::unique_ptr<CZTimer> s_reload, s_syncingCheck;
@@ -454,81 +448,17 @@ void InitMenuBar() noexcept
         });
 }
 
-/* ---------------------------------------- Single instance ---------------------------------------- */
+/* ---------------------------------------- Asked for ---------------------------------------- */
 
-static int OpenMethod(sd_bus_message *m, void *, sd_bus_error *)
+void Handle(const MAppRequest &request) noexcept
 {
-    // From the event loop (not inside the bus callback)
-    CZTimer::OneShot(0, [](CZTimer*){ Window().present(); });
-    return sd_bus_reply_method_return(m, "");
-}
+    if (request.action == "complete")
+        return Window().toggle(request.parameter(), true);
 
-static int ShowMethod(sd_bus_message *m, void *, sd_bus_error *)
-{
-    const char *id { nullptr };
+    Window().present(request.activationToken);
 
-    if (sd_bus_message_read(m, "s", &id) < 0)
-        return -EINVAL;
-
-    CZTimer::OneShot(0, [id = std::string(id)](CZTimer*){
-        Window().present();
-        Window().show(id);
-    });
-    return sd_bus_reply_method_return(m, "");
-}
-
-static int CompleteMethod(sd_bus_message *m, void *, sd_bus_error *)
-{
-    const char *id { nullptr };
-
-    if (sd_bus_message_read(m, "s", &id) < 0)
-        return -EINVAL;
-
-    CZTimer::OneShot(0, [id = std::string(id)](CZTimer*){ Window().toggle(id, true); });
-    return sd_bus_reply_method_return(m, "");
-}
-
-static const sd_bus_vtable RemindersVTable[] {
-    SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("Open", "", "", OpenMethod, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("Show", "s", "", ShowMethod, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("Complete", "s", "", CompleteMethod, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_VTABLE_END
-};
-
-void InitBus() noexcept
-{
-    s_bus = CZBus::GetOrMakeUser();
-
-    if (!s_bus)
-        return;
-
-    if (sd_bus_add_object_vtable(s_bus->bus(), &s_object, BusPath, BusName, RemindersVTable, nullptr) >= 0)
-        sd_bus_request_name(s_bus->bus(), BusName, 0);
-}
-
-bool AskRunning(Request request, const std::string &id) noexcept
-{
-    sd_bus *bus { nullptr };
-
-    if (sd_bus_open_user(&bus) < 0)
-        return false;
-
-    static constexpr const char *methods[] { "Open", "Show", "Complete" };
-    sd_bus_message *call { nullptr };
-    sd_bus_error error SD_BUS_ERROR_NULL;
-    bool done { sd_bus_message_new_method_call(bus, &call, BusName, BusPath, BusName, methods[int(request)]) >= 0 &&
-                sd_bus_message_set_auto_start(call, false) >= 0 };
-
-    if (request != Request::Open)
-        done = done && sd_bus_message_append(call, "s", id.c_str()) >= 0;
-
-    done = done && sd_bus_call(bus, call, 2000000, &error, nullptr) >= 0;
-
-    sd_bus_error_free(&error);
-    sd_bus_message_unref(call);
-    sd_bus_flush_close_unref(bus);
-    return done;
+    if (request.action == "show")
+        Window().show(request.parameter());
 }
 
 bool CompleteAlone(const std::string &id) noexcept
