@@ -13,6 +13,8 @@
 #include <CZ/Marco/Nodes/MSidebar.h>
 #include <CZ/Marco/Roles/MDialog.h>
 #include <CZ/Marco/Roles/MMenu.h>
+#include <CZ/Marco/MCommands.h>
+#include <CZ/Marco/MApp.h>
 #include <CZ/Marco/Roles/MToplevel.h>
 #include <CZ/Core/CZTimer.h>
 #include <functional>
@@ -23,7 +25,6 @@
 #include <string>
 #include <vector>
 
-namespace CZ::HNClientAPI { class HNTopbar; class HNObject; class HNAction; class HNToggle; }
 
 namespace RM
 {
@@ -62,16 +63,6 @@ protected:
     void layoutEvent(const CZ::CZLayoutEvent &e) override;
 
 private:
-    struct Command
-    {
-        std::string title, shortcut;
-        bool ctrl { false }, shift { false }, alt { false };
-        uint32_t key { 0 };
-        std::function<void()> run;
-        std::function<bool()> enabled;
-        std::function<bool()> checked;
-    };
-
     /// The reminder being edited: saved once it ends, as one change.
     struct Draft
     {
@@ -154,10 +145,6 @@ private:
     /* Commands */
 
     void addCommands() noexcept;
-    void add(const std::string &id, const std::string &title, const std::string &shortcut, std::function<void()> run,
-             std::function<bool()> enabled = {}, std::function<bool()> checked = {}) noexcept;
-    void buildMenuBar() noexcept;
-    void updateMenuBar() noexcept;
     bool shortcut(const CZ::CZKeyboardKeyEvent &e) noexcept;
     void openSettings() noexcept;
 
@@ -167,11 +154,6 @@ private:
     void showReminderMenu(const CZ::CZPointerButtonEvent &e) noexcept;
     void fillDates(CZ::MMenu &menu, std::function<void(std::optional<Day> day)> chosen, std::function<void()> custom) noexcept;
     void menuFor(const CZ::CZPointerButtonEvent &e, std::function<void()> fill) noexcept;
-    void ask(const std::string &title, const std::string &message, const std::vector<std::string> &buttons,
-             std::function<void(size_t button)> then) noexcept;
-    void dialog(std::unique_ptr<CZ::MDialog> dialog) noexcept;
-    void tell(const std::string &title, const std::string &message) noexcept;
-    void later(std::function<void()> fn) noexcept;
 
     std::string m_view { "today" };
     std::set<std::string> m_selected;
@@ -236,19 +218,12 @@ private:
 
     /* Commands and menus */
 
-    std::map<std::string, Command> m_commands;
-    std::vector<std::string> m_commandOrder;
-    std::shared_ptr<CZ::HNClientAPI::HNTopbar> m_topbar;
-    std::vector<std::shared_ptr<CZ::HNClientAPI::HNObject>> m_menuObjects;
-    std::vector<std::pair<std::string, std::shared_ptr<CZ::HNClientAPI::HNAction>>> m_menuActions;
-    std::vector<std::pair<std::string, std::shared_ptr<CZ::HNClientAPI::HNToggle>>> m_menuToggles;
+    CZ::MCommands m_commands { this };
 
     CZ::MMenu m_menu;
-    std::unique_ptr<CZ::MDialog> m_dialog;
     std::unique_ptr<InfoPopover> m_info;
 
-    CZ::CZTimer m_laterTimer, m_lingerTimer, m_minuteTimer;
-    std::vector<std::function<void()>> m_later;
+    CZ::CZTimer m_lingerTimer, m_minuteTimer;
 };
 
 }

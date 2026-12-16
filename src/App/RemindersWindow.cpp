@@ -5,12 +5,6 @@
 #include <CZ/AK/AKTheme.h>
 #include <CZ/AK/Nodes/AKFormRow.h>
 #include <CZ/AK/Nodes/AKFormSection.h>
-#include <CZ/Heaven/Client/HNAction.h>
-#include <CZ/Heaven/Client/HNClient.h>
-#include <CZ/Heaven/Client/HNDivider.h>
-#include <CZ/Heaven/Client/HNMenu.h>
-#include <CZ/Heaven/Client/HNToggle.h>
-#include <CZ/Heaven/Client/HNTopbar.h>
 #include <CZ/Marco/Nodes/MMenuAction.h>
 #include <CZ/Core/CZCore.h>
 #include <CZ/Core/CZKeymap.h>
@@ -20,12 +14,9 @@
 #include <CZ/Core/Events/CZPointerButtonEvent.h>
 #include <CZ/Core/Utils/CZProcess.h>
 #include <linux/input-event-codes.h>
-#include <xkbcommon/xkbcommon-names.h>
-#include <xkbcommon/xkbcommon.h>
 #include <algorithm>
 
 using namespace CZ;
-using namespace CZ::HNClientAPI;
 
 namespace RM
 {
@@ -41,36 +32,6 @@ static constexpr CZAdaptiveColor CompletedColor { 0xFF7B8B95, 0xFF82929C };
 static constexpr CZAdaptiveColor AllColor { 0xFF5B626A, 0xFF6B737B };
 
 const std::string RemindersWindow::Draft::New { "new" };
-
-// What a shortcut's last part is ("N", "1", "←"...)
-static uint32_t KeyOf(const std::string &key) noexcept
-{
-    static const uint32_t letters[] { KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J, KEY_K, KEY_L, KEY_M,
-                                      KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z };
-
-    if (key.size() == 1)
-    {
-        const char c { key[0] };
-
-        if (c >= 'A' && c <= 'Z')
-            return letters[c - 'A'];
-
-        if (c >= '1' && c <= '9')
-            return KEY_1 + uint32_t(c - '1');
-
-        if (c == '0')
-            return KEY_0;
-    }
-
-    static const std::pair<const char*, uint32_t> named[] {
-        { "⌫", KEY_BACKSPACE }, { "[", KEY_LEFTBRACE }, { "]", KEY_RIGHTBRACE }, { "\\", KEY_BACKSLASH }, { ",", KEY_COMMA }, { "←", KEY_LEFT }, { "→", KEY_RIGHT }, { "↑", KEY_UP }, { "↓", KEY_DOWN }, { "Esc", KEY_ESC } };
-
-    for (const auto &[name, code] : named)
-        if (key == name)
-            return code;
-
-    return 0;
-}
 
 static std::string TitleOf(const std::string &id) noexcept
 {
@@ -104,11 +65,6 @@ RemindersWindow::RemindersWindow() noexcept
     setKeyboardFocusable(true);
     m_limit = PageSize;
     m_today = DayNumber(Today());
-
-    m_laterTimer.setCallback([this](CZTimer*){
-        for (auto &fn : std::exchange(m_later, {}))
-            fn();
-    });
 
     // The ones just completed go
     m_lingerTimer.setCallback([this](CZTimer*){
@@ -145,21 +101,8 @@ RemindersWindow::RemindersWindow() noexcept
         later([=, this]{ tell(title, text); });
     });
 
-    // The menu bar's: shown while it's the active window
-    onStatesChanged.subscribe(this, [this](const auto &){
-        if (states().has(CZWinActivated) && m_topbar)
-            if (auto heaven { App::Heaven() })
-            {
-                updateMenuBar();
-                heaven->setActiveTopbar(m_topbar.get());
-                heaven->commit();
-            }
-    });
-
-    onMappedChanged.subscribe(this, [this]{
-        if (mapped() && !scene().keyboardFocus())
-            setKeyboardFocus(true);
-    });
+    setKeepsKeyboardFocus(true);
+    MDialog::SetDefaultIcon(AppIcon, AKTheme::SystemBlue);
 
     // Back to what was being edited
     m_menu.onMappedChanged.subscribe(this, [this]{
@@ -171,7 +114,6 @@ RemindersWindow::RemindersWindow() noexcept
     });
 
     addCommands();
-    buildMenuBar();
     reload();
     setKeyboardFocus(true);
 }
@@ -187,8 +129,8 @@ RemindersWindow::~RemindersWindow() noexcept
 
     finish();
     m_info.reset();
-    m_dialog.reset();
     m_spinners.clear();
+    showDialog(nullptr);
 }
 
 void RemindersWindow::buildLayout() noexcept
@@ -438,7 +380,7 @@ void RemindersWindow::reload() noexcept
 
     reloadSidebar();
     reloadPage();
-    updateMenuBar();
+    m_commands.update();
 }
 
 void RemindersWindow::reloadSidebar() noexcept
@@ -1067,7 +1009,7 @@ void RemindersWindow::select(const std::set<std::string> &ids) noexcept
         m_anchor = m_cursor = *ids.begin();
 
     reloadPage();
-    updateMenuBar();
+    m_commands.update();
 }
 
 void RemindersWindow::moveSelection(int by, bool extend) noexcept
@@ -1087,7 +1029,7 @@ void RemindersWindow::moveSelection(int by, bool extend) noexcept
     const auto [first, last] { std::minmax({ index(m_anchor), to }) }; // By value (the braces)
     m_selected = { m_order.begin() + first, m_order.begin() + last + 1 };
     reloadPage();
-    updateMenuBar();
+    m_commands.update();
     reveal(m_cursor);
 }
 
@@ -1162,7 +1104,7 @@ void RemindersWindow::newReminder(const std::string &afterId) noexcept
         row->focusTitle();
 
     reveal(Draft::New);
-    updateMenuBar();
+    m_commands.update();
 }
 
 void RemindersWindow::edit(const std::string &id, std::optional<SkPoint> at) noexcept
@@ -1186,7 +1128,7 @@ void RemindersWindow::edit(const std::string &id, std::optional<SkPoint> at) noe
         row->focusTitle(false, at);
 
     reveal(id);
-    updateMenuBar();
+    m_commands.update();
 }
 
 std::string RemindersWindow::finish(bool keepEmpty) noexcept
@@ -1926,7 +1868,7 @@ void RemindersWindow::newList() noexcept
         });
     }) };
     ListDialog *shown { d.get() };
-    dialog(std::move(d));
+    showDialog(std::move(d));
     shown->name.focus();
 }
 
@@ -1963,7 +1905,7 @@ void RemindersWindow::editList(const std::string &id) noexcept
         });
     }) };
     ListDialog *shown { d.get() };
-    dialog(std::move(d));
+    showDialog(std::move(d));
     shown->name.focus();
     shown->name.editor.selectAll();
 }
@@ -2086,7 +2028,7 @@ void RemindersWindow::openSettings() noexcept
         return true;
     });
     d->addButton("Done", MDialog::Role::Default);
-    this->dialog(std::move(dialog));
+    showDialog(std::move(dialog));
 }
 
 /* -------------------------------------------- Menus -------------------------------------------- */
@@ -2100,16 +2042,7 @@ void RemindersWindow::menuFor(const CZPointerButtonEvent &e, std::function<void(
         m_menu.setMapped(false);
         m_menu.clear();
         fill();
-        m_menu.setParent(this);
-        m_menu.layout().setWidthAuto();
-        m_menu.layout().setHeightAuto();
-        m_menu.setAnchorRect(SkIRect::MakeXYWH(int(p.x()) - worldRect().x(), int(p.y()) - worldRect().y(), 1, 1));
-        m_menu.setAnchor(MPopup::Anchor::BottomRight);
-        m_menu.setGravity(MPopup::Gravity::BottomRight);
-        m_menu.setConstraintAdjustment(MPopup::SlideX | MPopup::SlideY | MPopup::FlipX | MPopup::FlipY | MPopup::ResizeY);
-        m_menu.setOffset(0, 0);
-        m_menu.setGrab(press.get());
-        m_menu.setMapped(true);
+        m_menu.popupAt(*this, p, press.get());
         m_menuComing = false;
     });
 }
@@ -2155,8 +2088,8 @@ void RemindersWindow::showReminderMenu(const CZPointerButtonEvent &e) noexcept
 {
     menuFor(e, [this]{
         const auto item { [this](const std::string &command, const std::string &title = {}){
-            const Command &c { m_commands[command] };
-            m_menu.addAction(title.empty() ? c.title : title, [this, command]{ later([this, command]{ this->command(command); }); }, !c.enabled || c.enabled());
+            m_menu.addAction(title.empty() ? m_commands.title(command) : title, [this, command]{ later([this, command]{ this->command(command); }); },
+                             m_commands.enabled(command));
         } };
 
         const auto ids { editableSelection() };
@@ -2199,47 +2132,6 @@ void RemindersWindow::showReminderMenu(const CZPointerButtonEvent &e) noexcept
     });
 }
 
-void RemindersWindow::tell(const std::string &title, const std::string &message) noexcept
-{
-    auto d { std::make_unique<MDialog>(title, message) };
-    d->setIcon(AppIcon, AKTheme::SystemBlue);
-    d->addButton("OK", MDialog::Role::Default);
-    dialog(std::move(d));
-}
-
-void RemindersWindow::ask(const std::string &title, const std::string &message, const std::vector<std::string> &buttons,
-                         std::function<void(size_t)> then) noexcept
-{
-    auto d { std::make_unique<MDialog>(title, message) };
-    d->setIcon(AppIcon, AKTheme::SystemBlue);
-
-    for (size_t i = 0; i < buttons.size(); i++)
-    {
-        const MDialog::Role role { i == 0 ? MDialog::Role::Cancel : i + 1 == buttons.size() ? MDialog::Role::Default : MDialog::Role::Normal };
-        d->addButton(buttons[i], role, [this, then, i]{
-            later([then, i]{ then(i); });
-            return true;
-        });
-    }
-
-    dialog(std::move(d));
-}
-
-void RemindersWindow::dialog(std::unique_ptr<MDialog> d) noexcept
-{
-    if (m_dialog)
-        m_dialog->setMapped(false);
-
-    m_dialog = std::move(d);
-    m_dialog->open(*this);
-}
-
-void RemindersWindow::later(std::function<void()> fn) noexcept
-{
-    m_later.emplace_back(std::move(fn));
-    m_laterTimer.start(0); // Also from one of them (the timer is running then)
-}
-
 /* ------------------------------------------ Commands ------------------------------------------ */
 
 void RemindersWindow::addCommands() noexcept
@@ -2253,38 +2145,38 @@ void RemindersWindow::addCommands() noexcept
     const auto tree { [this]{ return m_search.text().empty() && (m_view == "all" || m_view.starts_with("list:")); } };
     const auto isList { [this]{ return shownList() != nullptr; } };
 
-    add("new-reminder", "New Reminder", "⌃N", [this]{ later([this]{
+    m_commands.add("new-reminder", "New Reminder", "⌃N", [this]{ later([this]{
         // Below the one selected
         const auto ids { selection() };
         newReminder(m_draft ? m_draft->key() == Draft::New ? "" : m_draft->key() : ids.empty() ? "" : ids.back());
     }); }, []{ return !App::Data().defaultList().empty(); });
-    add("new-list", "New List", "⌃⇧N", [this]{ later([this]{ newList(); }); });
-    add("close", "Close", "⌃W", [this]{ later([this]{ finish(); setMapped(false); }); });
+    m_commands.add("new-list", "New List", "⌃⇧N", [this]{ later([this]{ newList(); }); });
+    m_commands.add("close", "Close", "⌃W", [this]{ later([this]{ finish(); setMapped(false); }); });
 
-    add("undo", "Undo", "⌃Z", [this]{ later([this]{ finish(); App::Undo(); }); }, []{ return App::CanUndo(); });
-    add("redo", "Redo", "⌃⇧Z", [this]{ later([this]{ finish(); App::Redo(); }); }, []{ return App::CanRedo(); });
-    add("cut", "Cut", "⌃X", [this]{ later([this]{
+    m_commands.add("undo", "Undo", "⌃Z", [this]{ later([this]{ finish(); App::Undo(); }); }, []{ return App::CanUndo(); }).dynamicTitle = []{ return App::UndoName(); };
+    m_commands.add("redo", "Redo", "⌃⇧Z", [this]{ later([this]{ finish(); App::Redo(); }); }, []{ return App::CanRedo(); }).dynamicTitle = []{ return App::RedoName(); };
+    m_commands.add("cut", "Cut", "⌃X", [this]{ later([this]{
         App::Copy(textOf(editableSelection()));
         removeReminders(editableSelection()); }); }, editables);
-    add("copy", "Copy", "⌃C", [this]{ App::Copy(textOf(selection())); }, some);
-    add("paste", "Paste", "⌃V", [this]{
+    m_commands.add("copy", "Copy", "⌃C", [this]{ App::Copy(textOf(selection())); }, some);
+    m_commands.add("paste", "Paste", "⌃V", [this]{
         if (auto clipboard { AKApp::Get()->clipboard() })
             clipboard->requestText([this](std::optional<std::string> text){
                 if (text)
                     later([this, text { *text }]{ pasteText(text); });
             });
     });
-    add("delete", "Delete", "⌫", [this]{ later([this]{ removeReminders(editableSelection()); }); }, editables);
-    add("select-all", "Select All", "⌃A", [this]{ select({ m_order.begin(), m_order.end() }); });
-    add("find", "Find", "⌃F", [this]{
+    m_commands.add("delete", "Delete", "⌫", [this]{ later([this]{ removeReminders(editableSelection()); }); }, editables);
+    m_commands.add("select-all", "Select All", "⌃A", [this]{ select({ m_order.begin(), m_order.end() }); });
+    m_commands.add("find", "Find", "⌃F", [this]{
         setSidebarShown(true);
         m_search.editor.setKeyboardFocus(true);
         m_search.editor.selectAll(); });
 
-    add("info", "Show Info", "⌃I", [this]{ later([this]{
+    m_commands.add("info", "Show Info", "⌃I", [this]{ later([this]{
         if (const auto ids { selection() }; m_draft || ids.size() == 1)
             openInfo(m_draft ? m_draft->key() : ids.front()); }); }, [this]{ return m_draft || m_selected.size() == 1; });
-    add("complete", "Mark as Completed", "⌃⇧C", [this, first]{ later([this, first]{
+    m_commands.add("complete", "Mark as Completed", "⌃⇧C", [this, first]{ later([this, first]{
         if (const Reminder *r { first() })
         {
             const bool done { !r->completed };
@@ -2292,29 +2184,29 @@ void RemindersWindow::addCommands() noexcept
             for (const std::string &id : editableSelection())
                 toggle(id, done);
         } }); }, editables);
-    add("flag", "Flag", "⌃⇧F", [this, first]{ later([this, first]{
+    m_commands.add("flag", "Flag", "⌃⇧F", [this, first]{ later([this, first]{
         if (m_draft)
             return chip("flag", nullptr);
 
         if (const Reminder *r { first() })
             change(r->flagged ? "Remove Flag" : "Flag", [flagged { !r->flagged }](Reminder &r){ r.flagged = flagged; }); }); },
         [this, editables]{ return m_draft || editables(); });
-    add("due-today", "Due Today", "⌃T", [this]{ later([this]{ change("Change Due Date", [](Reminder &r){
+    m_commands.add("due-today", "Due Today", "⌃T", [this]{ later([this]{ change("Change Due Date", [](Reminder &r){
         r.due = LocalTime(Today(), r.due && !r.allDay ? MinuteOf(*r.due) : 0); }); }); }, editables);
-    add("due-tomorrow", "Due Tomorrow", "⌃⌥T", [this]{ later([this]{ change("Change Due Date", [](Reminder &r){
+    m_commands.add("due-tomorrow", "Due Tomorrow", "⌃⌥T", [this]{ later([this]{ change("Change Due Date", [](Reminder &r){
         r.due = LocalTime(AddDays(Today(), 1), r.due && !r.allDay ? MinuteOf(*r.due) : 0); }); }); }, editables);
-    add("indent", "Indent Reminder", "⌃]", [this]{ later([this]{ indent(true); }); }, [this, tree, editables]{ return tree() && (m_draft || editables()); });
-    add("outdent", "Outdent Reminder", "⌃[", [this]{ later([this]{ indent(false); }); }, [this, tree, editables]{ return tree() && (m_draft || editables()); });
+    m_commands.add("indent", "Indent Reminder", "⌃]", [this]{ later([this]{ indent(true); }); }, [this, tree, editables]{ return tree() && (m_draft || editables()); });
+    m_commands.add("outdent", "Outdent Reminder", "⌃[", [this]{ later([this]{ indent(false); }); }, [this, tree, editables]{ return tree() && (m_draft || editables()); });
 
-    add("list-info", "Show List Info", "", [this]{ later([this]{ editList(m_view.substr(5)); }); }, isList);
-    add("delete-list", "Delete List…", "", [this]{ later([this]{ deleteList(m_view.substr(5)); }); },
+    m_commands.add("list-info", "Show List Info", "", [this]{ later([this]{ editList(m_view.substr(5)); }); }, isList);
+    m_commands.add("delete-list", "Delete List…", "", [this]{ later([this]{ deleteList(m_view.substr(5)); }); },
         [this]{ const List *l { shownList() }; return l && !l->readOnly; });
-    // Not in the menus: the bar has its own, in the menu with the app's name (see App::Heaven())
-    add("settings", "Settings…", "⌃,", [this]{ later([this]{ openSettings(); }); });
-    add("about", "About Reminders…", "", [this]{ later([]{ App::About(); }); });
+    // Not in the menus: the bar has its own, in the menu with the app's name (see MApp::setAbout())
+    m_commands.add("settings", "Settings…", "⌃,", [this]{ later([this]{ openSettings(); }); });
+    m_commands.add("about", "About Reminders…", "", [this]{ later([]{ MApp::Get()->showAbout(); }); });
 
-    add("sidebar", "Show Sidebar", "⌃⌥S", [this]{ setSidebarShown(!m_sidebarShown); }, {}, [this]{ return m_sidebarShown; });
-    add("show-completed", "Show Completed", "⌃⇧H", [this]{ later([this]{
+    m_commands.add("sidebar", "Show Sidebar", "⌃⌥S", [this]{ setSidebarShown(!m_sidebarShown); }, {}, [this]{ return m_sidebarShown; });
+    m_commands.add("show-completed", "Show Completed", "⌃⇧H", [this]{ later([this]{
         finish();
         App::EditSettings([view { m_search.text().empty() ? m_view : std::string("search") }](Settings &s){
             if (!s.showCompleted.erase(view))
@@ -2323,167 +2215,35 @@ void RemindersWindow::addCommands() noexcept
     int n { 1 };
 
     for (const char *view : { "today", "scheduled", "all", "flagged", "completed" })
-        add(view, std::string("Go to ") + viewTitle(view), "⌃" + std::to_string(n++), [this, view]{ later([this, view]{ go(view); }); });
+        m_commands.add(view, std::string("Go to ") + viewTitle(view), "⌃" + std::to_string(n++), [this, view]{ later([this, view]{ go(view); }); });
 
     for (const Sort sort : { Sort::Manual, Sort::DueDate, Sort::Created, Sort::Priority, Sort::Title })
-        add("sort-" + std::to_string(int(sort)), SortName(sort), "", [this, sort]{ later([this, sort]{
+        m_commands.add("sort-" + std::to_string(int(sort)), SortName(sort), "", [this, sort]{ later([this, sort]{
             finish();
             App::EditSettings([&](Settings &s){ s.sort[m_view] = sort; }); }); },
             [this]{ return sortable(); }, [this, sort]{ return sortable() && sortOf(m_view) == sort; });
 
-    add("refresh", "Refresh", "⌃R", []{ App::Refresh(); });
-    add("minimize", "Minimize", "⌃M", [this]{ setMinimized(); });
-    add("zoom-window", "Zoom", "", [this]{ setMaximized(!maximized()); });
-    add("help", "Reminders Help", "", [this]{ later([this]{
+    m_commands.add("refresh", "Refresh", "⌃R", []{ App::Refresh(); });
+    m_commands.add("minimize", "Minimize", "⌃M", [this]{ setMinimized(); });
+    m_commands.add("zoom-window", "Zoom", "", [this]{ setMaximized(!maximized()); });
+    m_commands.add("help", "Reminders Help", "", [this]{ later([this]{
         tell("Reminders", "Write down what you have to do, and be reminded of it. Press Return to add another reminder, and type #tags in their titles. "
                           "The Internet accounts with Reminders turned on in System Settings are shown here and kept up to date."); }); });
-}
 
-void RemindersWindow::add(const std::string &id, const std::string &title, const std::string &shortcut, std::function<void()> run,
-                         std::function<bool()> enabled, std::function<bool()> checked) noexcept
-{
-    Command c;
-    c.title = title;
-    c.shortcut = shortcut;
-    c.run = std::move(run);
-    c.enabled = std::move(enabled);
-    c.checked = std::move(checked);
+    m_commands.setMenuBar({
 
-    // "⌃⇧Z": modifiers, then the key
-    std::string rest { shortcut };
-    const auto strip { [&rest](const std::string &prefix){
-        if (rest.starts_with(prefix) && rest.size() > prefix.size())
-        {
-            rest.erase(0, prefix.size());
-            return true;
-        }
-        return false;
-    } };
-
-    for (bool any { true }; any; )
-    {
-        any = false;
-        if (strip("⌃")) { c.ctrl = true; any = true; }
-        if (strip("⇧")) { c.shift = true; any = true; }
-        if (strip("⌥")) { c.alt = true; any = true; }
-    }
-
-    c.key = shortcut.empty() ? 0 : KeyOf(rest);
-    m_commands[id] = std::move(c);
-    m_commandOrder.push_back(id);
-}
-
-void RemindersWindow::command(const std::string &id) noexcept
-{
-    const auto it { m_commands.find(id) };
-
-    if (it == m_commands.end() || (it->second.enabled && !it->second.enabled()))
-        return;
-
-    it->second.run();
-    updateMenuBar();
-}
-
-void RemindersWindow::buildMenuBar() noexcept
-{
-    auto heaven { App::Heaven() };
-
-    if (!heaven)
-        return;
-
-    m_topbar = HNTopbar::Make();
-
-    if (!m_topbar)
-        return;
-
-    // ">" and a title: a submenu with the ones up to "<"
-    const std::vector<std::pair<std::string, std::vector<std::string>>> menus {
         { "File", { "new-reminder", "new-list", "-", "close", "-", "list-info", "delete-list" } },
         { "Edit", { "undo", "redo", "-", "cut", "copy", "paste", "delete", "-", "select-all", "find", "-", "info", "complete", "flag", "-",
                     "due-today", "due-tomorrow", "-", "indent", "outdent" } },
         { "View", { "sidebar", "-", ">Sort By", "sort-0", "sort-1", "sort-2", "sort-3", "sort-4", "<", "show-completed", "-",
                     "today", "scheduled", "all", "flagged", "completed", "-", "refresh" } },
         { "Window", { "minimize", "zoom-window" } },
-        { "Help", { "help" } } };
-
-    for (const auto &[menuTitle, ids] : menus)
-    {
-        auto menu { HNMenu::Make(menuTitle, "", true, m_topbar.get()) };
-
-        if (!menu)
-            continue;
-
-        m_menuObjects.emplace_back(menu);
-        menu->onAboutToShow.subscribe(this, [this](HNMenu*){ updateMenuBar(); });
-        HNObject *parent { menu.get() };
-
-        for (const auto &id : ids)
-        {
-            if (id[0] == '>')
-            {
-                if (auto sub { HNMenu::Make(id.substr(1), "", true, menu.get()) })
-                {
-                    m_menuObjects.emplace_back(sub);
-                    parent = sub.get();
-                }
-                continue;
-            }
-
-            if (id == "<")
-            {
-                parent = menu.get();
-                continue;
-            }
-
-            if (id == "-")
-            {
-                m_menuObjects.emplace_back(HNDivider::Make("", parent));
-                continue;
-            }
-
-            const Command &c { m_commands[id] };
-
-            if (c.checked)
-            {
-                if (auto toggle { HNToggle::Make(c.title, "", c.shortcut, c.checked(), true, parent) })
-                {
-                    toggle->onClicked.subscribe(this, [this, id](HNObject*){ command(id); });
-                    m_menuToggles.emplace_back(id, toggle);
-                }
-                continue;
-            }
-
-            if (auto action { HNAction::Make(c.title, "", c.shortcut, true, parent) })
-            {
-                action->onClicked.subscribe(this, [this, id](HNObject*){ command(id); });
-                m_menuActions.emplace_back(id, action);
-            }
-        }
-    }
+        { "Help", { "help" } } });
 }
 
-void RemindersWindow::updateMenuBar() noexcept
+void RemindersWindow::command(const std::string &id) noexcept
 {
-    auto heaven { App::Heaven() };
-
-    if (!heaven || !m_topbar)
-        return;
-
-    for (auto &[id, action] : m_menuActions)
-    {
-        const Command &c { m_commands[id] };
-        action->setEnabled(!c.enabled || c.enabled());
-
-        if (id == "undo")
-            action->setTitle(App::UndoName());
-        else if (id == "redo")
-            action->setTitle(App::RedoName());
-    }
-
-    for (auto &[id, toggle] : m_menuToggles)
-        toggle->setChecked(m_commands[id].checked());
-
-    heaven->commit();
+    m_commands.run(id);
 }
 
 bool RemindersWindow::shortcut(const CZKeyboardKeyEvent &e) noexcept
@@ -2491,10 +2251,7 @@ bool RemindersWindow::shortcut(const CZKeyboardKeyEvent &e) noexcept
     const uint32_t code { e.code == KEY_DELETE ? uint32_t(KEY_BACKSPACE) : e.code };
     const bool typing { dynamic_cast<AKCoreTextEditor*>(scene().keyboardFocus()) != nullptr };
     auto keymap { CZCore::Get()->keymap() };
-    const auto held { [&keymap](const char *mod){
-        return keymap && xkb_state_mod_name_is_active(keymap->state(), mod, XKB_STATE_MODS_DEPRESSED) > 0;
-    }};
-    const bool ctrl { held(XKB_MOD_NAME_CTRL) }, shift { held(XKB_MOD_NAME_SHIFT) }, alt { held(XKB_MOD_NAME_ALT) };
+    const bool ctrl { keymap && keymap->ctrl() }, shift { keymap && keymap->shift() }, alt { keymap && keymap->alt() };
 
     if (m_dragging && code == KEY_ESC)
     {
@@ -2512,17 +2269,9 @@ bool RemindersWindow::shortcut(const CZKeyboardKeyEvent &e) noexcept
         return row != nullptr;
     }
 
-    // Typing in a field: those keys are its own
-    if (typing && (!ctrl || ((code == KEY_A || code == KEY_C || code == KEY_X || code == KEY_V || code == KEY_Z) && !shift) || code == KEY_BACKSPACE ||
-                   (code == KEY_Z && shift)))
-        return false;
-
-    for (const auto &id : m_commandOrder)
-        if (const Command &c { m_commands[id] }; c.key != 0 && c.key == code && c.ctrl == ctrl && c.shift == shift && c.alt == alt)
-        {
-            command(id);
-            return true;
-        }
+    // Typing in a field: the keys it handles itself are its own (see MCommands::handleKey())
+    if (m_commands.handleKey(e))
+        return true;
 
     if (ctrl || alt || typing)
         return false;

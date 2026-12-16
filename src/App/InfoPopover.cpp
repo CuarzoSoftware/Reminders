@@ -23,15 +23,13 @@ InfoPopover::InfoPopover(const Reminder &r) noexcept : m_original(r), m_flagged(
     const Store &store { App::Data() };
     m_readOnly = !store.editable(r.id);
 
-    // As Calendar's: the rows in a scroll view as tall as they are (see onUpdate()), that may shrink
+    // As Calendar's: the rows in a scroll view as tall as they are (see MPopover::setFittedScroll()), that may shrink
     content.layout().setWidth(Width);
     content.layout().setPadding(YGEdgeAll, 0.f);
     content.layout().setFlexShrink(1.f);
     content.layout().setMinHeight(0.f);
     m_scroll.setKeyboardScrolling(false); // The arrow keys move the fields' caret
-    m_scroll.layout().setFlexGrow(0.f);
-    m_scroll.layout().setFlexShrink(1.f);
-    m_scroll.layout().setMinHeight(0.f);
+    setFittedScroll(&m_scroll);
     m_body.layout().setWidthPercent(100.f);
     m_body.layout().setFlexShrink(0.f);
     m_body.layout().setGap(YGGutterRow, 7.f);
@@ -247,33 +245,9 @@ void InfoPopover::updateRows() noexcept
     layout().setHeightAuto();
 }
 
-void InfoPopover::onUpdate() noexcept
-{
-    // The scroll view doesn't take its content's size by itself
-    scene().root()->layout().calculate();
-    const SkScalar height { m_body.layout().calculatedHeight() };
-
-    if (m_scroll.layout().height().unit != YGUnitPoint || m_scroll.layout().height().value != height)
-        m_scroll.layout().setHeight(height);
-
-    MPopover::onUpdate();
-}
-
 void InfoPopover::open(MToplevel &window, const SkIRect &rect) noexcept
 {
-    setParent(&window);
-    setAnchorRect(rect);
-    setAnchor(Anchor::Left);
-    setGravity(Gravity::Left);
-    setConstraintAdjustment(SlideY | FlipX | SlideX | ResizeY);
-    setOffset(SkIPoint::Make(-6, 0));
-
-    // Grabbing with the latest input event: without a grab a popup never gets the keyboard
-    auto app { AKApp::Get() };
-    const CZInputEvent &button = app->pointer().history().button;
-    const CZInputEvent &key = app->keyboard().history().key;
-    setGrab(Int32(key.ms - button.ms) > 0 ? &key : &button);
-    setMapped(true);
+    popupBeside(window, rect, false);
 }
 
 std::optional<Reminder> InfoPopover::commit() noexcept

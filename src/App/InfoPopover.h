@@ -38,7 +38,6 @@ public:
     std::optional<Reminder> commit() noexcept;
 
 private:
-    void onUpdate() noexcept override;
     void updateRows() noexcept;
     CZ::AKContainer &fieldRow(const std::string &label) noexcept;
 
