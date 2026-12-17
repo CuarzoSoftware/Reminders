@@ -1,5 +1,6 @@
 #include <Model/Reminder.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <set>
