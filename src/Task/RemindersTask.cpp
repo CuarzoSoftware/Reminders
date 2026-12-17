@@ -41,7 +41,8 @@ public:
         m_reload.setCallback([this](CZTimer*){ reload(); });
 
         m_notifications->onActionInvoked.subscribe(this, [this](UInt32 id, const std::string &action){ actionInvoked(id, action); });
-        m_notifications->onClosed.subscribe(this, [this](UInt32 id, SVNotification::CloseReason){ m_shown.erase(id); });
+        m_notifications->onClosed.subscribe(this, [this](UInt32 id, SVNotification::CloseReason){ m_shown.erase(id); m_tokens.erase(id); });
+        m_notifications->onActivationToken.subscribe(this, [this](UInt32 id, const std::string &token){ m_tokens[id] = token; });
 
         readState();
         reload();
@@ -171,6 +172,20 @@ private:
         });
     }
 
+    // The activation token Gazette sent for a notification's action (the app's window comes forward)
+    std::vector<std::string> tokenEnv(UInt32 notificationId) noexcept
+    {
+        std::vector<std::string> env;
+
+        if (const auto it { m_tokens.find(notificationId) }; it != m_tokens.end())
+        {
+            env.emplace_back("XDG_ACTIVATION_TOKEN=" + it->second);
+            m_tokens.erase(it);
+        }
+
+        return env;
+    }
+
     void actionInvoked(UInt32 notificationId, const std::string &action) noexcept
     {
         const auto it { m_shown.find(notificationId) };
@@ -182,7 +197,7 @@ private:
         m_shown.erase(it);
 
         if (action == "default")
-            CZProcess::SpawnDetached({ "cz-reminders", "--show", id });
+            CZProcess::SpawnDetached({ "cz-reminders", "--show", id }, tokenEnv(notificationId));
         else if (action == "complete")
             CZProcess::SpawnDetached({ "cz-reminders", "--complete", id });
         else if (action == "snooze")
@@ -223,6 +238,7 @@ private:
     CZTimer m_reload;                                           // Files change several times in a row
     std::shared_ptr<SVNotificationsClient> m_notifications { SVNotificationsClient::GetOrMake() };
     std::map<UInt32, std::string> m_shown;                      // Reminder::id, by the id of its notification
+    std::map<UInt32, std::string> m_tokens;                     // Activation tokens for their next action (Gazette)
     std::map<std::string, std::unique_ptr<TDAlarm>> m_snoozes;  // By Reminder::id
 
     // Reminders saved
